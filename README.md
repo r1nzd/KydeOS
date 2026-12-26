@@ -7,7 +7,7 @@ A personal, experimental operating system based on Debian, heavily customized wi
 ![License](https://img.shields.io/badge/License-GPLv3-blue.svg)
 ![Version](https://img.shields.io/badge/Version-0.1--Aurora-purple)
 ![Status](https://img.shields.io/badge/Status-Early%20Development-orange)
-![Base](https://img.shields.io/badge/Base-Debian%20Bookworm-red)
+![Base](https://img.shields.io/badge/Base-Debian%20Trixie-red)
 ![Arch](https://img.shields.io/badge/Arch-x86__64%20%7C%20ARM-green)
 
 </div>
@@ -27,7 +27,7 @@ USE AT YOUR OWN RISK. This operating system is an experimental, personal project
 - **Material 3 Expressive UI/UX:** Comprehensive visual customization designed to provide a modern, sleek, and unified desktop experience.
 - **KydeShell:** Custom desktop environment built from scratch in Rust, using the Smithay framework for a Wayland compositor with XWayland fallback.
 - **Performance Optimization:** Stripped of unnecessary bloatware and background services, targeting ~300MB idle RAM and sub-10s boot time.
-- **Debian Foundation:** Inherits the rock-solid stability and vast software repository of Debian Stable (Bookworm), running a Linux LTS kernel.
+- **Debian Foundation:** Inherits the rock-solid stability and vast software repository of Debian Stable (Trixie), running a Linux LTS kernel.
 - **Typography & Icons:** Google Sans Flex system font paired with a custom-designed icon set.
 - **Packages:** Native `.deb` + Flatpak + AppImage support. Snap is intentionally not included.
 - **Localization:** 96 languages supported. Free forever, no ads, minimal telemetry (opt-in only).

@@ -1,7 +1,7 @@
 #!/bin/bash
 set -e
 echo "Copying kernel to binary/live..."
-cp /home/ace/kydeos/chroot/boot/vmlinuz-* /home/ace/kydeos/binary/live/
-cp /home/ace/kydeos/chroot/boot/initrd.img-* /home/ace/kydeos/binary/live/
+cp $(dirname "$(readlink -f "$0")")/../../../chroot/boot/vmlinuz-* $(dirname "$(readlink -f "$0")")/../../../binary/live/
+cp $(dirname "$(readlink -f "$0")")/../../../chroot/boot/initrd.img-* $(dirname "$(readlink -f "$0")")/../../../binary/live/
 echo "Done!"
-ls -la /home/ace/kydeos/binary/live/
+ls -la $(dirname "$(readlink -f "$0")")/../../../binary/live/
