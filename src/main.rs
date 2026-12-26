@@ -41,7 +41,7 @@ fn main() {
     match backend_choice.as_str() {
         "drm" => {
             info!("Backend selected: DRM/KMS (bare metal)");
-            run_drm(comp, event_loop, config.accent_color.clone());
+            run_drm(comp, event_loop, config.accent_color.clone(), display);
         }
         _ => {
             info!("Backend selected: winit (windowed)");

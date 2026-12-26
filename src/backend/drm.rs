@@ -25,7 +25,7 @@ use crate::input::process_input_event;
 
 use crate::compositor::KydeCompositor;
 
-pub fn run_drm(mut _comp: KydeCompositor, mut _event_loop: EventLoop<KydeCompositor>, accent: String) {
+pub fn run_drm(mut _comp: KydeCompositor, mut _event_loop: EventLoop<KydeCompositor>, accent: String, mut display: smithay::reexports::wayland_server::Display<KydeCompositor>) {
     info!("Starting KydeShell with DRM/KMS backend (bare metal mode)...");
 
     let (mut session, _session_notifier) = match LibSeatSession::new() {
@@ -262,6 +262,18 @@ pub fn run_drm(mut _comp: KydeCompositor, mut _event_loop: EventLoop<KydeComposi
     let mut damage_tracker = smithay::backend::renderer::damage::OutputDamageTracker::from_output(&output);
     let mut scene = crate::backend::scene::Scene::new(&mut gles_renderer, &accent, render_size);
 
+    let listener = smithay::reexports::wayland_server::ListeningSocket::bind_auto("wayland", 1..32).expect("Failed to bind wayland listening socket");
+    let socket_name = listener.socket_name().unwrap().to_string_lossy().to_string();
+    std::env::set_var("WAYLAND_DISPLAY", &socket_name);
+    info!("Wayland socket bound: {}", socket_name);
+    let mut display_handle = display.handle();
+    let _output_global = output.create_global::<KydeCompositor>(&display_handle);
+    if let Ok(cmd) = std::env::var("KYDESHELL_STARTUP") {
+        if let Err(err) = std::process::Command::new("sh").arg("-c").arg(&cmd).spawn() {
+            error!("Failed to run startup command: {}", err);
+        }
+    }
+
     let vblank = std::rc::Rc::new(std::cell::Cell::new(false));
     let vblank_flag = vblank.clone();
     if let Err(err) = loop_handle.insert_source(_drm_notifier, move |event, _, _| {
@@ -282,6 +294,13 @@ pub fn run_drm(mut _comp: KydeCompositor, mut _event_loop: EventLoop<KydeComposi
             error!("Event loop error: {}", err);
             break;
         }
+        if let Some(stream) = listener.accept().unwrap_or(None) {
+            let _ = display_handle.insert_client(stream, std::sync::Arc::new(crate::compositor::KydeClientState::default()));
+        }
+        _comp.space.refresh();
+        let _ = display.dispatch_clients(&mut _comp);
+        let _ = display.flush_clients();
+
         if vblank.replace(false) {
             if let Err(err) = gbm_surface.frame_submitted() {
                 error!("Failed to mark frame as submitted: {}", err);
@@ -319,6 +338,9 @@ pub fn run_drm(mut _comp: KydeCompositor, mut _event_loop: EventLoop<KydeComposi
             break;
         }
         pending = true;
+        _comp.space.elements().for_each(|window| {
+            window.send_frame(&output, _comp.start_time.elapsed(), Some(std::time::Duration::ZERO), |_, _| Some(output.clone()));
+        });
     }
 
     info!("KydeShell DRM backend stopped");
