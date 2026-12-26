@@ -22,7 +22,7 @@ fn main() {
 
     let mut config = KydeConfig::load();
 
-    if let Some(color) = shell::monet::extract_accent_color("/home/ace/kydeshell/assets/wallpaper.png") {
+    if let Some(color) = shell::monet::extract_accent_color(crate::backend::scene::wallpaper_path()) {
         config.accent_color = shell::monet::color_to_hex(color);
         info!("Extracted accent color from wallpaper: {}", config.accent_color);
     } else {
@@ -41,7 +41,7 @@ fn main() {
     match backend_choice.as_str() {
         "drm" => {
             info!("Backend selected: DRM/KMS (bare metal)");
-            run_drm(comp, event_loop);
+            run_drm(comp, event_loop, config.accent_color.clone());
         }
         _ => {
             info!("Backend selected: winit (windowed)");

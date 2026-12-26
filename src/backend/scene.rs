@@ -49,7 +49,7 @@ impl Scene {
     let titlebar_max_width: i32 = 4000;
     let titlebar_bg: [u8; 4] = [0x2A, 0x2A, 0x2A, 0xFF];
 
-    let wallpaper_img = image::open("/home/ace/kydeshell/assets/wallpaper.png")
+    let wallpaper_img = image::open(crate::backend::scene::wallpaper_path())
         .expect("Failed to load wallpaper");
     let (wp_w, wp_h) = wallpaper_img.dimensions();
     let wallpaper_rgba = wallpaper_img.to_rgba8().into_raw();
@@ -485,5 +485,13 @@ impl Scene {
             all_elements.push(CustomElement::Texture(wallpaper_element));
 
         all_elements
+    }
+}
+
+pub fn wallpaper_path() -> &'static str {
+    if std::path::Path::new("/usr/share/kydeos/wallpaper.png").exists() {
+        "/usr/share/kydeos/wallpaper.png"
+    } else {
+        concat!(env!("CARGO_MANIFEST_DIR"), "/assets/wallpaper.png")
     }
 }

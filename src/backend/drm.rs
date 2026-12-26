@@ -25,7 +25,7 @@ use crate::input::process_input_event;
 
 use crate::compositor::KydeCompositor;
 
-pub fn run_drm(mut _comp: KydeCompositor, mut _event_loop: EventLoop<KydeCompositor>) {
+pub fn run_drm(mut _comp: KydeCompositor, mut _event_loop: EventLoop<KydeCompositor>, accent: String) {
     info!("Starting KydeShell with DRM/KMS backend (bare metal mode)...");
 
     let (mut session, _session_notifier) = match LibSeatSession::new() {
@@ -253,6 +253,15 @@ pub fn run_drm(mut _comp: KydeCompositor, mut _event_loop: EventLoop<KydeComposi
     };
     info!("GBM buffered surface ready — starting render loop");
 
+    let render_size: smithay::utils::Size<i32, smithay::utils::Physical> = (chosen_mode.size().0 as i32, chosen_mode.size().1 as i32).into();
+    let output = smithay::output::Output::new("KYDE-1".to_string(), smithay::output::PhysicalProperties { size: (0, 0).into(), subpixel: smithay::output::Subpixel::Unknown, make: "KydeOS".into(), model: "KydeShell DRM output".into() });
+    let mode = smithay::output::Mode { size: render_size, refresh: 60_000 };
+    output.change_current_state(Some(mode), Some(Transform::Normal), None, Some((0, 0).into()));
+    output.set_preferred(mode);
+    _comp.space.map_output(&output, (0, 0));
+    let mut damage_tracker = smithay::backend::renderer::damage::OutputDamageTracker::from_output(&output);
+    let mut scene = crate::backend::scene::Scene::new(&mut gles_renderer, &accent, render_size);
+
     let vblank = std::rc::Rc::new(std::cell::Cell::new(false));
     let vblank_flag = vblank.clone();
     if let Err(err) = loop_handle.insert_source(_drm_notifier, move |event, _, _| {
@@ -292,15 +301,11 @@ pub fn run_drm(mut _comp: KydeCompositor, mut _event_loop: EventLoop<KydeComposi
             }
         };
 
-        let size = chosen_mode.size();
-        let render_size: smithay::utils::Size<i32, smithay::utils::Physical> = (size.0 as i32, size.1 as i32).into();
-        let damage = Rectangle::new((0, 0).into(), render_size);
-
+        let elements = scene.elements(&mut gles_renderer, &mut _comp, &output, render_size);
         match gles_renderer.bind(&mut dmabuf) {
             Ok(mut fb) => {
-                if let Ok(mut frame) = gles_renderer.render(&mut fb, render_size, Transform::Normal) {
-                    let _ = frame.clear([0.08, 0.08, 0.08, 1.0].into(), &[damage]);
-                    let _ = frame.finish();
+                if damage_tracker.render_output(&mut gles_renderer, &mut fb, 0, &elements, [0.08, 0.08, 0.08, 1.0]).is_err() {
+                    warn!("render_output failed");
                 }
             }
             Err(err) => {
