@@ -25,7 +25,7 @@ use crate::input::process_input_event;
 
 use crate::compositor::KydeCompositor;
 
-pub fn run_drm(_comp: KydeCompositor, _event_loop: EventLoop<KydeCompositor>) {
+pub fn run_drm(mut _comp: KydeCompositor, mut _event_loop: EventLoop<KydeCompositor>) {
     info!("Starting KydeShell with DRM/KMS backend (bare metal mode)...");
 
     let (mut session, _session_notifier) = match LibSeatSession::new() {
@@ -253,9 +253,35 @@ pub fn run_drm(_comp: KydeCompositor, _event_loop: EventLoop<KydeCompositor>) {
     };
     info!("GBM buffered surface ready — starting render loop");
 
+    let vblank = std::rc::Rc::new(std::cell::Cell::new(false));
+    let vblank_flag = vblank.clone();
+    if let Err(err) = loop_handle.insert_source(_drm_notifier, move |event, _, _| {
+        if let smithay::backend::drm::DrmEvent::VBlank(_) = event {
+            vblank_flag.set(true);
+        }
+    }) {
+        error!("Failed to insert DRM event source: {}", err);
+        return;
+    }
+    let mut pending = false;
+
     loop {
         if !_comp.running {
             break;
+        }
+        if let Err(err) = _event_loop.dispatch(std::time::Duration::from_millis(16), &mut _comp) {
+            error!("Event loop error: {}", err);
+            break;
+        }
+        if vblank.replace(false) {
+            if let Err(err) = gbm_surface.frame_submitted() {
+                error!("Failed to mark frame as submitted: {}", err);
+                break;
+            }
+            pending = false;
+        }
+        if pending {
+            continue;
         }
 
         let (mut dmabuf, _age) = match gbm_surface.next_buffer() {
@@ -287,6 +313,7 @@ pub fn run_drm(_comp: KydeCompositor, _event_loop: EventLoop<KydeCompositor>) {
             error!("Failed to queue GBM buffer for page-flip: {}", err);
             break;
         }
+        pending = true;
     }
 
     info!("KydeShell DRM backend stopped");
