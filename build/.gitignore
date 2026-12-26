@@ -10,3 +10,6 @@ chroot.*
 
 binary.modified_timestamps
 live-image-*
+
+binary.modified_timestamps
+live-image-*
