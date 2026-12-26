@@ -3,10 +3,10 @@
 echo "kydeos" > /etc/hostname
 
 cat > /etc/os-release << 'OSEOF'
-PRETTY_NAME="KydeOS Aurora"
+PRETTY_NAME="KydeOS Hydrogen"
 NAME="KydeOS"
 VERSION_ID="0.1"
-VERSION="0.1 (Aurora)"
+VERSION="0.1 (Hydrogen)"
 ID=kydeos
 ID_LIKE=debian
 HOME_URL="https://github.com/r1nzd/KydeOS"
@@ -16,7 +16,7 @@ OSEOF
 
 cat > /etc/motd << 'MOTDEOF'
 
-  Welcome to KydeOS Aurora 0.1
+  Welcome to KydeOS Hydrogen 0.1
   Free and open source — GPL-3.0
   https://github.com/r1nzd/KydeOS
 

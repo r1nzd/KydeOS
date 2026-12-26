@@ -18,7 +18,7 @@ use std::env;
 
 fn main() {
     tracing_subscriber::fmt::init();
-    info!("KydeShell v0.1.0 — Aurora");
+    info!("KydeShell v0.1.0 — Hydrogen");
 
     let mut config = KydeConfig::load();
 

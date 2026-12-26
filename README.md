@@ -5,7 +5,7 @@
 A personal, experimental operating system based on Debian, heavily customized with a Material 3 Expressive UI and a custom desktop environment (KydeShell). This project is built and maintained primarily as a solo development endeavor.
 
 ![License](https://img.shields.io/badge/License-GPLv3-blue.svg)
-![Version](https://img.shields.io/badge/Version-0.1--Aurora-purple)
+![Version](https://img.shields.io/badge/Version-0.1--Hydrogen-purple)
 ![Status](https://img.shields.io/badge/Status-Early%20Development-orange)
 ![Base](https://img.shields.io/badge/Base-Debian%20Trixie-red)
 ![Arch](https://img.shields.io/badge/Arch-x86__64%20%7C%20ARM-green)
