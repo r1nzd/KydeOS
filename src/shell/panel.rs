@@ -100,8 +100,12 @@ impl Canvas {
 
 
     fn rect(&mut self, x: f32, y: f32, w: f32, h: f32, radius: f32, color: u32, opacity: f32) {
+        self.rect_sides(x, y, w, h, radius, radius, color, opacity);
+    }
 
-        let (x, y, w, h, r) = (x * self.s, y * self.s, w * self.s, h * self.s, radius * self.s);
+    fn rect_sides(&mut self, x: f32, y: f32, w: f32, h: f32, left: f32, right: f32, color: u32, opacity: f32) {
+
+        let (x, y, w, h) = (x * self.s, y * self.s, w * self.s, h * self.s);
 
         for py in y.floor() as i32..(y + h).ceil() as i32 {
 
@@ -110,6 +114,7 @@ impl Canvas {
                 let cx = px as f32 + 0.5;
 
                 let cy = py as f32 + 0.5;
+                let r = if cx < x + w / 2.0 { left } else { right } * self.s;
 
                 let dx = (x + r - cx).max(cx - x - w + r).max(0.0);
 
@@ -215,11 +220,11 @@ pub fn render(date: &str, time: &str, width: i32, height: i32, scale: f32) -> Ve
 
     c.text(45.0, 87.0, Style { size: 28.8, weight: 638.0, width: 135.0, round: 100.0, ..plain }, time);
 
-    c.rect(42.0, 183.0, 182.0, 41.0, 10.0, 0x5f5e5e, 1.0);
+    c.rect_sides(42.0, 183.0, 182.0, 41.0, 16.0, 8.0, 0x5f5e5e, 1.0);
 
     c.rect(228.0, 178.0, 4.0, 52.0, 2.0, 0x5f5e5e, 1.0);
 
-    c.rect(237.0, 183.0, 180.0, 41.0, 10.0, 0xe5e2e1, 1.0);
+    c.rect_sides(237.0, 183.0, 180.0, 41.0, 8.0, 16.0, 0xe5e2e1, 1.0);
 
     c.rect(408.0, 201.0, 5.0, 5.0, 2.5, 0x5f5e5e, 1.0);
 
@@ -278,6 +283,67 @@ pub fn render(date: &str, time: &str, width: i32, height: i32, scale: f32) -> Ve
     c.text(335.0, 516.0, Style { size: 16.0, weight: 300.0, color: 0x656464, ..plain }, "Power");
 
     c.icon(icon!("power"), 390.0, 508.0, 16.0);
+
+    c.buf
+
+}
+
+
+
+
+pub fn render_kbar(width: i32, height: i32, flat: bool, logo_x: i32, chips: &[i32], time: &str) -> Vec<u8> {
+
+    let mut c = Canvas { buf: vec![0u8; (width * height * 4) as usize], w: width, h: height, s: 1.0 };
+
+    let (w, h) = (width as f32, height as f32);
+
+    if flat {
+
+        c.rect(0.0, 0.0, w, h, 0.5, 0xc6c6c6, 1.0);
+
+        c.rect(0.0, 0.0, w, 1.0, 0.5, 0xb8b8b8, 1.0);
+
+    } else {
+
+        c.rect(0.0, 0.0, w, h, 23.0, 0xb8b8b8, 1.0);
+
+        c.rect(1.0, 1.0, w - 2.0, h - 2.0, 22.0, 0xc6c6c6, 1.0);
+
+    }
+
+    c.icon(icon!("logo"), logo_x as f32 + 5.5, 12.0, 21.0);
+
+    for chip in chips {
+
+        c.rect(*chip as f32, 7.0, 32.0, 32.0, 10.0, 0x5f5e5e, 1.0);
+
+    }
+
+    let clock = Style { size: 15.0, weight: 500.0, width: 100.0, round: 100.0, color: 0x1c1b1b, opacity: 1.0 };
+
+    c.text(w - 146.0, 23.0, clock, time);
+
+    c.icon(icon!("tray_wifi"), w - 55.5, 15.0, 13.0);
+
+    c.icon(icon!("tray_bell"), w - 30.5, 16.0, 13.0);
+
+    if let Ok(tree) = usvg::Tree::from_data(icon!("tray_up"), &usvg::Options::default(), &usvg::Resolvers::default()) {
+
+        if let Some(mut pixmap) = tiny_skia::Pixmap::new(22, 16) {
+
+            let k = 16.0 / tree.size().width();
+
+            resvg::render(&tree, tiny_skia::Transform::from_row(0.0, -k, k, 0.0, 0.0, 16.0), &mut pixmap.as_mut());
+
+            for (index, pixel) in pixmap.data().chunks_exact(4).enumerate() {
+
+                c.blend(width - 87 + index as i32 % 22, 15 + index as i32 / 22, [pixel[0] as f32, pixel[1] as f32, pixel[2] as f32, pixel[3] as f32]);
+
+            }
+
+        }
+
+    }
 
     c.buf
 
