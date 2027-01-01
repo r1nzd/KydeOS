@@ -2,7 +2,7 @@ use tracing::info;
 use smithay::{
     backend::input::{
         InputEvent, InputBackend, Event, KeyboardKeyEvent,
-        PointerButtonEvent, PointerMotionAbsoluteEvent, ButtonState,
+        PointerButtonEvent, PointerMotionAbsoluteEvent, PointerMotionEvent, ButtonState,
         AbsolutePositionEvent,
     },
     input::{keyboard::FilterResult, pointer::{ButtonEvent, MotionEvent}},
@@ -43,70 +43,15 @@ pub fn process_input_event<B: InputBackend>(comp: &mut KydeCompositor, event: In
             let pos: Point<f64, Logical> = event.position_transformed(
                 (output_size.0 as i32, output_size.1 as i32).into(),
             );
-            comp.pointer_location = pos;
-
-            if let Some((window, start_pointer, start_window_pos)) = comp.moving_window.clone() {
-                let delta = pos - start_pointer;
-                let mut new_x = start_window_pos.x + delta.x.round() as i32;
-                let mut new_y = start_window_pos.y + delta.y.round() as i32;
-
-                let output_size = comp
-                    .space
-                    .outputs()
-                    .next()
-                    .and_then(|o| o.current_mode())
-                    .map(|m| (m.size.w, m.size.h))
-                    .unwrap_or((1280, 800));
-
-                let win_w = window.geometry().size.w;
-                let titlebar_height = 32;
-                let min_visible: i32 = 100;
-
-                if new_y < titlebar_height {
-                    new_y = titlebar_height;
-                }
-                if new_x + win_w < min_visible {
-                    new_x = min_visible - win_w;
-                }
-                if new_x > output_size.0 - min_visible {
-                    new_x = output_size.0 - min_visible;
-                }
-                if new_y > output_size.1 - 40 {
-                    new_y = output_size.1 - 40;
-                }
-
-                comp.space.map_element(window, (new_x, new_y), false);
-            }
-
-            if let Some((window, start_pointer, (start_w, start_h))) = comp.resizing_window.clone() {
-                let delta = pos - start_pointer;
-                let new_w = (start_w + delta.x.round() as i32).max(100);
-                let new_h = (start_h + delta.y.round() as i32).max(100);
-
-                if let Some(toplevel) = window.toplevel() {
-                    toplevel.with_pending_state(|state| {
-                        state.size = Some(Size::from((new_w, new_h)));
-                    });
-                    toplevel.send_configure();
-                }
-            }
-
-            if comp.moving_window.is_none() && comp.resizing_window.is_none() {
-                let under = comp
-                    .space
-                    .element_under(pos)
-                    .map(|(window, loc)| (window.wl_surface().unwrap().into_owned(), loc));
-
-                if let Some(pointer) = comp.seat.get_pointer() {
-                    let serial = SERIAL_COUNTER.next_serial();
-                    let time = event.time_msec();
-                    pointer.motion(
-                        comp,
-                        under.map(|(surf, loc)| (surf, loc.to_f64())),
-                        &MotionEvent { location: pos, serial, time },
-                    );
-                }
-            }
+            let time = event.time_msec();
+            pointer_moved(comp, pos, time);
+        }
+        InputEvent::PointerMotion { event } => {
+            let (w, h) = comp.space.outputs().next().and_then(|o| o.current_mode()).map(|m| (m.size.w as f64, m.size.h as f64)).unwrap_or((1280.0, 800.0));
+            let delta = event.delta();
+            let pos: Point<f64, Logical> = ((comp.pointer_location.x + delta.x).clamp(0.0, w - 1.0), (comp.pointer_location.y + delta.y).clamp(0.0, h - 1.0)).into();
+            let time = event.time_msec();
+            pointer_moved(comp, pos, time);
         }
         InputEvent::PointerButton { event } => {
             let serial = SERIAL_COUNTER.next_serial();
@@ -307,3 +252,69 @@ pub fn process_input_event<B: InputBackend>(comp: &mut KydeCompositor, event: In
     }
 }
 
+fn pointer_moved(comp: &mut KydeCompositor, pos: Point<f64, Logical>, time: u32) {
+            comp.pointer_location = pos;
+
+            if let Some((window, start_pointer, start_window_pos)) = comp.moving_window.clone() {
+                let delta = pos - start_pointer;
+                let mut new_x = start_window_pos.x + delta.x.round() as i32;
+                let mut new_y = start_window_pos.y + delta.y.round() as i32;
+
+                let output_size = comp
+                    .space
+                    .outputs()
+                    .next()
+                    .and_then(|o| o.current_mode())
+                    .map(|m| (m.size.w, m.size.h))
+                    .unwrap_or((1280, 800));
+
+                let win_w = window.geometry().size.w;
+                let titlebar_height = 32;
+                let min_visible: i32 = 100;
+
+                if new_y < titlebar_height {
+                    new_y = titlebar_height;
+                }
+                if new_x + win_w < min_visible {
+                    new_x = min_visible - win_w;
+                }
+                if new_x > output_size.0 - min_visible {
+                    new_x = output_size.0 - min_visible;
+                }
+                if new_y > output_size.1 - 40 {
+                    new_y = output_size.1 - 40;
+                }
+
+                comp.space.map_element(window, (new_x, new_y), false);
+            }
+
+            if let Some((window, start_pointer, (start_w, start_h))) = comp.resizing_window.clone() {
+                let delta = pos - start_pointer;
+                let new_w = (start_w + delta.x.round() as i32).max(100);
+                let new_h = (start_h + delta.y.round() as i32).max(100);
+
+                if let Some(toplevel) = window.toplevel() {
+                    toplevel.with_pending_state(|state| {
+                        state.size = Some(Size::from((new_w, new_h)));
+                    });
+                    toplevel.send_configure();
+                }
+            }
+
+            if comp.moving_window.is_none() && comp.resizing_window.is_none() {
+                let under = comp
+                    .space
+                    .element_under(pos)
+                    .map(|(window, loc)| (window.wl_surface().unwrap().into_owned(), loc));
+
+                if let Some(pointer) = comp.seat.get_pointer() {
+                    let serial = SERIAL_COUNTER.next_serial();
+                    let time = time;
+                    pointer.motion(
+                        comp,
+                        under.map(|(surf, loc)| (surf, loc.to_f64())),
+                        &MotionEvent { location: pos, serial, time },
+                    );
+                }
+            }
+}

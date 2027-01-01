@@ -320,7 +320,11 @@ pub fn run_drm(mut _comp: KydeCompositor, mut _event_loop: EventLoop<KydeComposi
             }
         };
 
-        let elements = scene.elements(&mut gles_renderer, &mut _comp, &output, render_size);
+        let mut elements = scene.elements(&mut gles_renderer, &mut _comp, &output, render_size);
+        let (cx, cy) = (_comp.pointer_location.x as i32, _comp.pointer_location.y as i32);
+        for (index, (offset, size, shade)) in [(2, 8, 1.0), (0, 12, 0.0)].into_iter().enumerate() {
+            elements.insert(index, crate::backend::scene::CustomElement::Chip(smithay::backend::renderer::element::solid::SolidColorRenderElement::new(smithay::backend::renderer::element::Id::new(), Rectangle::new((cx + offset, cy + offset).into(), (size, size).into()), 0usize, smithay::backend::renderer::Color32F::from([shade, shade, shade, 1.0]), smithay::backend::renderer::element::Kind::Cursor)));
+        }
         match gles_renderer.bind(&mut dmabuf) {
             Ok(mut fb) => {
                 if damage_tracker.render_output(&mut gles_renderer, &mut fb, 0, &elements, [0.08, 0.08, 0.08, 1.0]).is_err() {
