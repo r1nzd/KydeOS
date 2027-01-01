@@ -20,7 +20,7 @@ smithay::backend::renderer::element::render_elements! {
     Space=SpaceRenderElements<GlesRenderer, WaylandSurfaceRenderElement<GlesRenderer>>,
 }
 
-pub struct Scene { taskbar_height: i32, taskbar_color: [u8; 4], taskbar_width: i32, taskbar_texture: GlesTexture, titlebar_height: i32, titlebar_max_width: i32, titlebar_bg: [u8; 4], wallpaper_texture: GlesTexture, wp_w: u32, wp_h: u32, titlebar_cache: HashMap<smithay::reexports::wayland_server::backend::ObjectId, (i32, String, GlesTexture)>, clock_cache: Option<(String, GlesTexture)> }
+pub struct Scene { taskbar_height: i32, taskbar_color: [u8; 4], taskbar_width: i32, taskbar_texture: GlesTexture, titlebar_height: i32, titlebar_max_width: i32, titlebar_bg: [u8; 4], wallpaper_texture: GlesTexture, wp_w: u32, wp_h: u32, titlebar_cache: HashMap<smithay::reexports::wayland_server::backend::ObjectId, (i32, String, GlesTexture)>, clock_cache: Option<(String, GlesTexture)>, panel_cache: Option<(String, GlesTexture)> }
 
 impl Scene {
     pub fn new(renderer: &mut GlesRenderer, accent_color_hex: &str, initial_size: Size<i32, Physical>) -> Self {
@@ -62,7 +62,7 @@ impl Scene {
         )
         .expect("Failed to import wallpaper texture");
 
-        Self { taskbar_height, taskbar_color, titlebar_height, titlebar_max_width, titlebar_bg, wp_w, wp_h, taskbar_width, taskbar_texture, wallpaper_texture, titlebar_cache: HashMap::new(), clock_cache: None }
+        Self { taskbar_height, taskbar_color, titlebar_height, titlebar_max_width, titlebar_bg, wp_w, wp_h, taskbar_width, taskbar_texture, wallpaper_texture, titlebar_cache: HashMap::new(), clock_cache: None, panel_cache: None }
     }
 
     pub fn elements(&mut self, renderer: &mut GlesRenderer, comp: &mut KydeCompositor, output: &Output, size: Size<i32, Physical>) -> Vec<CustomElement> {
@@ -238,146 +238,53 @@ impl Scene {
                 ));
             }
 
-            let mut control_center_elements: Vec<SolidColorRenderElement> = Vec::new();
+            let mut panel_element = None;
+
             comp.control_center_action_rects.clear();
+
             if comp.control_center_open {
-                let cc_w = 340;
-                let cc_h = 440;
-                let cc_x = (taskbar_x + taskbar_width - cc_w).max(12);
-                let cc_y = taskbar_y - cc_h - 12;
 
-                let border = 1;
-                let border_rect = Rectangle::new(
-                    (cc_x - border, cc_y - border).into(),
-                    (cc_w + border * 2, cc_h + border * 2).into(),
-                );
-                let panel_rect = Rectangle::new((cc_x, cc_y).into(), (cc_w, cc_h).into());
+                let scale = (size.h as f32 / 1080.0).clamp(0.72, 1.0);
 
-                let header_y = cc_y + 18;
-                let clock_rect = Rectangle::new((cc_x + 20, header_y).into(), (84, 40).into());
-                control_center_elements.push(SolidColorRenderElement::new(
-                    Id::new(),
-                    clock_rect,
-                    0usize,
-                    Color32F::from([0.16, 0.17, 0.20, 1.0]),
-                    smithay::backend::renderer::element::Kind::Unspecified,
-                ));
+                let px = |v: i32| (v as f32 * scale).round() as i32;
 
-                let battery_rect = Rectangle::new((cc_x + cc_w - 20 - 64, header_y + 6).into(), (64, 22).into());
-                control_center_elements.push(SolidColorRenderElement::new(
-                    Id::new(),
-                    battery_rect,
-                    0usize,
-                    Color32F::from([0.16, 0.17, 0.20, 1.0]),
-                    smithay::backend::renderer::element::Kind::Unspecified,
-                ));
+                let (width, height) = (px(crate::shell::panel::WIDTH), px(crate::shell::panel::HEIGHT));
 
-                let slider_y = header_y + 50;
-                let slider_h = 36;
-                let slider_track_w = cc_w - 40;
-                let slider_fill_w = ((slider_track_w as f32) * 0.7) as i32;
-                let slider_fill_rect = Rectangle::new((cc_x + 20, slider_y).into(), (slider_fill_w, slider_h).into());
-                control_center_elements.push(SolidColorRenderElement::new(
-                    Id::new(),
-                    slider_fill_rect,
-                    0usize,
-                    Color32F::from([0.18, 0.19, 0.22, 1.0]),
-                    smithay::backend::renderer::element::Kind::Unspecified,
-                ));
-                let slider_track_rect = Rectangle::new((cc_x + 20, slider_y).into(), (slider_track_w, slider_h).into());
-                control_center_elements.push(SolidColorRenderElement::new(
-                    Id::new(),
-                    slider_track_rect,
-                    0usize,
-                    Color32F::from([0.62, 0.63, 0.66, 1.0]),
-                    smithay::backend::renderer::element::Kind::Unspecified,
-                ));
+                let x = (size.w - px(12) - width).max(0);
 
-                let tiles_y = slider_y + slider_h + 16;
-                let tile_cols = 2;
-                let tile_w = (cc_w - 40 - 12) / 2;
-                let tile_h = 56;
-                let tile_gap_x = 12;
-                let tile_gap_y = 12;
+                let y = (taskbar_y - px(18) - height).max(0);
 
-                let tiles = crate::shell::control_center::get_default_tiles();
-                for (idx, tile) in tiles.iter().enumerate() {
-                    let col = idx as i32 % tile_cols;
-                    let row = idx as i32 / tile_cols;
-                    let tx = cc_x + 20 + col * (tile_w + tile_gap_x);
-                    let ty = tiles_y + row * (tile_h + tile_gap_y);
-                    let tile_rect = Rectangle::new((tx, ty).into(), (tile_w, tile_h).into());
+                let now = chrono::Local::now();
 
-                    let dot_rect = Rectangle::new((tx + 12, ty + 18).into(), (20, 20).into());
-                    let dot_color = if tile.active {
-                        Color32F::from([0.95, 0.95, 0.95, 1.0])
-                    } else if tile.disabled {
-                        Color32F::from([0.50, 0.51, 0.54, 1.0])
-                    } else {
-                        Color32F::from([0.80, 0.81, 0.84, 1.0])
-                    };
-                    control_center_elements.push(SolidColorRenderElement::new(
-                        Id::new(),
-                        dot_rect,
-                        0usize,
-                        dot_color,
-                        smithay::backend::renderer::element::Kind::Unspecified,
-                    ));
+                let date = now.format("%a, %b %-d").to_string();
 
-                    let tile_color = if tile.active {
-                        Color32F::from([0.18, 0.19, 0.22, 1.0])
-                    } else if tile.disabled {
-                        Color32F::from([0.72, 0.73, 0.75, 1.0])
-                    } else {
-                        Color32F::from([0.55, 0.56, 0.59, 1.0])
-                    };
-                    control_center_elements.push(SolidColorRenderElement::new(
-                        Id::new(),
-                        tile_rect,
-                        0usize,
-                        tile_color,
-                        smithay::backend::renderer::element::Kind::Unspecified,
-                    ));
-                    comp.control_center_action_rects.push((tile_rect, tile.id.to_string()));
+                let time = now.format("%H:%M").to_string();
+
+                let key = format!("{date} {time} {width}");
+
+                if self.panel_cache.as_ref().map(|(old, _)| old != &key).unwrap_or(true) {
+
+                    let pixels = crate::shell::panel::render(&date, &time, width, height, scale);
+
+                    let texture = renderer.import_memory(&pixels, Fourcc::Abgr8888, (width, height).into(), false).expect("Failed to import panel texture");
+
+                    self.panel_cache = Some((key, texture));
+
                 }
 
-                let footer_y = cc_y + cc_h - 48;
-                let settings_rect = Rectangle::new((cc_x + cc_w - 20 - 36 - 12 - 76, footer_y).into(), (36, 36).into());
-                control_center_elements.push(SolidColorRenderElement::new(
-                    Id::new(),
-                    settings_rect,
-                    0usize,
-                    Color32F::from([0.55, 0.56, 0.59, 1.0]),
-                    smithay::backend::renderer::element::Kind::Unspecified,
-                ));
-                comp.control_center_action_rects.push((settings_rect, "settings".into()));
+                if let Some((_, texture)) = self.panel_cache.as_ref() {
 
-                let power_rect = Rectangle::new((cc_x + cc_w - 20 - 76, footer_y).into(), (76, 36).into());
-                control_center_elements.push(SolidColorRenderElement::new(
-                    Id::new(),
-                    power_rect,
-                    0usize,
-                    Color32F::from([0.18, 0.19, 0.22, 1.0]),
-                    smithay::backend::renderer::element::Kind::Unspecified,
-                ));
-                comp.control_center_action_rects.push((power_rect, "power".into()));
+                    panel_element = Some(TextureRenderElement::from_static_texture(Id::new(), renderer.context_id(), Point::<f64, Physical>::from((x as f64, y as f64)), texture.clone(), 1, Transform::Normal, Some(1.0), None, None, None, Kind::Unspecified));
 
-                control_center_elements.push(SolidColorRenderElement::new(
-                    Id::new(),
-                    panel_rect,
-                    0usize,
-                    Color32F::from([0.80, 0.81, 0.83, 0.98]),
-                    smithay::backend::renderer::element::Kind::Unspecified,
-                ));
+                }
 
-                control_center_elements.push(SolidColorRenderElement::new(
-                    Id::new(),
-                    border_rect,
-                    0usize,
-                    Color32F::from([0.60, 0.62, 0.66, 0.90]),
-                    smithay::backend::renderer::element::Kind::Unspecified,
-                ));
+                comp.control_center_action_rects.push((Rectangle::new((x + px(272), y + px(496)).into(), (px(40), px(40)).into()), "settings".into()));
+
+                comp.control_center_action_rects.push((Rectangle::new((x + px(318), y + px(496)).into(), (px(100), px(40)).into()), "power".into()));
+
             }
+
+
 
             let chip_elements: Vec<SolidColorRenderElement> = all_windows_for_taskbar
                 .iter()
@@ -486,7 +393,7 @@ impl Scene {
 
             let space_elements = space_render_elements(renderer, [&comp.space], &output, 1.0).unwrap_or_default();
             let mut all_elements: Vec<CustomElement> = Vec::new();
-            all_elements.extend(control_center_elements.into_iter().map(CustomElement::Chip));
+            all_elements.extend(panel_element.map(CustomElement::Texture));
             all_elements.push(CustomElement::Chip(cc_button_element));
             all_elements.extend(launcher_panel_elements.into_iter().map(CustomElement::Chip));
             all_elements.push(CustomElement::Chip(launcher_button_element));
