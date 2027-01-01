@@ -20,7 +20,7 @@ smithay::backend::renderer::element::render_elements! {
     Space=SpaceRenderElements<GlesRenderer, WaylandSurfaceRenderElement<GlesRenderer>>,
 }
 
-pub struct Scene { taskbar_height: i32, taskbar_color: [u8; 4], taskbar_width: i32, taskbar_texture: GlesTexture, titlebar_height: i32, titlebar_max_width: i32, titlebar_bg: [u8; 4], wallpaper_texture: GlesTexture, wp_w: u32, wp_h: u32, titlebar_cache: HashMap<smithay::reexports::wayland_server::backend::ObjectId, (i32, String, GlesTexture)> }
+pub struct Scene { taskbar_height: i32, taskbar_color: [u8; 4], taskbar_width: i32, taskbar_texture: GlesTexture, titlebar_height: i32, titlebar_max_width: i32, titlebar_bg: [u8; 4], wallpaper_texture: GlesTexture, wp_w: u32, wp_h: u32, titlebar_cache: HashMap<smithay::reexports::wayland_server::backend::ObjectId, (i32, String, GlesTexture)>, clock_cache: Option<(String, GlesTexture)> }
 
 impl Scene {
     pub fn new(renderer: &mut GlesRenderer, accent_color_hex: &str, initial_size: Size<i32, Physical>) -> Self {
@@ -62,7 +62,7 @@ impl Scene {
         )
         .expect("Failed to import wallpaper texture");
 
-        Self { taskbar_height, taskbar_color, titlebar_height, titlebar_max_width, titlebar_bg, wp_w, wp_h, taskbar_width, taskbar_texture, wallpaper_texture, titlebar_cache: HashMap::new() }
+        Self { taskbar_height, taskbar_color, titlebar_height, titlebar_max_width, titlebar_bg, wp_w, wp_h, taskbar_width, taskbar_texture, wallpaper_texture, titlebar_cache: HashMap::new(), clock_cache: None }
     }
 
     pub fn elements(&mut self, renderer: &mut GlesRenderer, comp: &mut KydeCompositor, output: &Output, size: Size<i32, Physical>) -> Vec<CustomElement> {
@@ -491,7 +491,29 @@ impl Scene {
             all_elements.extend(launcher_panel_elements.into_iter().map(CustomElement::Chip));
             all_elements.push(CustomElement::Chip(launcher_button_element));
             all_elements.extend(chip_elements.into_iter().map(CustomElement::Chip));
-            all_elements.push(CustomElement::Texture(taskbar_element));
+            let now = chrono::Local::now().format("%H:%M").to_string();
+
+        if self.clock_cache.as_ref().map(|(text, _)| text != &now).unwrap_or(true) {
+
+            let mut pixels = vec![0u8; 56 * 28 * 4];
+
+            crate::shell::text::draw_text(&mut pixels, 56, 28, 4, 56, &now, 16.0);
+
+            let texture = renderer.import_memory(&pixels, Fourcc::Abgr8888, (56, 28).into(), false).expect("Failed to import clock texture");
+
+            self.clock_cache = Some((now, texture));
+
+        }
+
+        if let Some((_, texture)) = self.clock_cache.as_ref() {
+
+            let position = Point::<f64, Physical>::from(((cc_btn_x - 64) as f64, (taskbar_y + (taskbar_height - 28) / 2) as f64));
+
+            all_elements.push(CustomElement::Texture(TextureRenderElement::from_static_texture(Id::new(), renderer.context_id(), position, texture.clone(), 1, Transform::Normal, Some(1.0), None, None, None, Kind::Unspecified)));
+
+        }
+
+        all_elements.push(CustomElement::Texture(taskbar_element));
             all_elements.extend(titlebar_elements.into_iter().map(CustomElement::Texture));
             all_elements.extend(space_elements.into_iter().map(CustomElement::Space));
             all_elements.push(CustomElement::Texture(wallpaper_element));
