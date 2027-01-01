@@ -14,3 +14,4 @@ live-image-*
 binary.modified_timestamps
 live-image-*
 config/includes.chroot/usr/local/bin/kydeshell
+config/includes.chroot/usr/
