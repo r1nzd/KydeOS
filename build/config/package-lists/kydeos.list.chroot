@@ -40,3 +40,6 @@ wget
 git
 weston
 xwayland
+lf
+htop
+vim
