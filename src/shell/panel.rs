@@ -349,3 +349,68 @@ pub fn render_kbar(width: i32, height: i32, flat: bool, logo_x: i32, chips: &[i3
 
 }
 
+
+
+
+pub fn launcher_size(count: i32) -> (i32, i32) {
+
+    (488, 48 + (count + 3) / 4 * 100)
+
+}
+
+
+
+fn text_width(size: f32, value: &str) -> f32 {
+
+    let Ok(font) = FontRef::try_from_slice(FONT) else { return 0.0 };
+
+    let Some(em) = font.units_per_em() else { return 0.0 };
+
+    let scaled = font.as_scaled(size * font.height_unscaled() / em);
+
+    value.chars().map(|ch| scaled.h_advance(font.glyph_id(ch))).sum()
+
+}
+
+
+
+pub fn render_launcher(apps: &[(String, u32)]) -> Vec<u8> {
+
+    let (width, height) = launcher_size(apps.len() as i32);
+
+    let mut c = Canvas { buf: vec![0u8; (width * height * 4) as usize], w: width, h: height, s: 1.0 };
+
+    c.rect(0.0, 0.0, width as f32, height as f32, 14.0, 0xf1edec, 1.0);
+
+    let label = Style { size: 14.0, weight: 500.0, width: 100.0, round: 100.0, color: 0x1c1b1b, opacity: 1.0 };
+
+    let initial = Style { size: 24.0, weight: 500.0, color: 0x444748, ..label };
+
+    for (index, (name, _)) in apps.iter().enumerate() {
+
+        let x = 24.0 + (index % 4) as f32 * 110.0;
+
+        let y = 24.0 + (index / 4) as f32 * 100.0;
+
+        c.rect(x + 27.0, y + 8.0, 56.0, 56.0, 8.0, 0xe5e2e1, 1.0);
+
+        let first: String = name.chars().take(1).collect();
+
+        c.text(x + 55.0 - text_width(24.0, &first) / 2.0, y + 36.0, initial, &first);
+
+        let mut short = name.clone();
+
+        if short.chars().count() > 13 {
+
+            short = short.chars().take(12).collect::<String>() + "…";
+
+        }
+
+        c.text(x + 55.0 - text_width(14.0, &short) / 2.0, y + 80.0, label, &short);
+
+    }
+
+    c.buf
+
+}
+

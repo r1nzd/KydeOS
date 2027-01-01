@@ -20,7 +20,7 @@ smithay::backend::renderer::element::render_elements! {
     Space=SpaceRenderElements<GlesRenderer, WaylandSurfaceRenderElement<GlesRenderer>>,
 }
 
-pub struct Scene { taskbar_height: i32, taskbar_color: [u8; 4], taskbar_width: i32, taskbar_texture: GlesTexture, titlebar_height: i32, titlebar_max_width: i32, titlebar_bg: [u8; 4], wallpaper_texture: GlesTexture, wp_w: u32, wp_h: u32, titlebar_cache: HashMap<smithay::reexports::wayland_server::backend::ObjectId, (i32, String, GlesTexture)>, clock_cache: Option<(String, GlesTexture)>, panel_cache: Option<(String, GlesTexture)>, kbar_cache: Option<(String, GlesTexture)> }
+pub struct Scene { taskbar_height: i32, taskbar_color: [u8; 4], taskbar_width: i32, taskbar_texture: GlesTexture, titlebar_height: i32, titlebar_max_width: i32, titlebar_bg: [u8; 4], wallpaper_texture: GlesTexture, wp_w: u32, wp_h: u32, titlebar_cache: HashMap<smithay::reexports::wayland_server::backend::ObjectId, (i32, String, GlesTexture)>, clock_cache: Option<(String, GlesTexture)>, panel_cache: Option<(String, GlesTexture)>, launcher_cache: Option<(String, GlesTexture)>, kbar_cache: Option<(String, GlesTexture)> }
 
 impl Scene {
     pub fn new(renderer: &mut GlesRenderer, accent_color_hex: &str, initial_size: Size<i32, Physical>) -> Self {
@@ -62,7 +62,7 @@ impl Scene {
         )
         .expect("Failed to import wallpaper texture");
 
-        Self { taskbar_height, taskbar_color, titlebar_height, titlebar_max_width, titlebar_bg, wp_w, wp_h, taskbar_width, taskbar_texture, wallpaper_texture, titlebar_cache: HashMap::new(), clock_cache: None, panel_cache: None, kbar_cache: None }
+        Self { taskbar_height, taskbar_color, titlebar_height, titlebar_max_width, titlebar_bg, wp_w, wp_h, taskbar_width, taskbar_texture, wallpaper_texture, titlebar_cache: HashMap::new(), clock_cache: None, panel_cache: None, launcher_cache: None, kbar_cache: None }
     }
 
     pub fn elements(&mut self, renderer: &mut GlesRenderer, comp: &mut KydeCompositor, output: &Output, size: Size<i32, Physical>) -> Vec<CustomElement> {
@@ -166,77 +166,59 @@ impl Scene {
                 smithay::backend::renderer::element::Kind::Unspecified,
             );
 
-            let mut launcher_panel_elements: Vec<SolidColorRenderElement> = Vec::new();
+            let mut launcher_element = None;
+
             comp.launcher_app_rects.clear();
+
             if comp.launcher_open {
-                let apps = crate::shell::launcher::get_default_apps();
-                let cols = 4;
-                let cell_size = 56;
-                let icon_size = 44;
-                let gap_x = 16;
-                let gap_y = 16;
-                let pad_x = 20;
-                let pad_top = 36;
-                let pad_bottom = 20;
 
-                let rows = (apps.len() as i32 + cols - 1) / cols;
-                let panel_w = pad_x * 2 + cols * cell_size + (cols - 1) * gap_x;
-                let panel_h = pad_top + rows * cell_size + (rows - 1).max(0) * gap_y + pad_bottom;
+                let mut apps = crate::shell::launcher::get_default_apps();
 
-                let panel_x = (taskbar_x + (taskbar_width - panel_w) / 2).max(12);
-                let panel_y = taskbar_y - panel_h - 12;
+                apps.truncate(16);
 
-                let border = 1;
-                let border_rect = Rectangle::new(
-                    (panel_x - border, panel_y - border).into(),
-                    (panel_w + border * 2, panel_h + border * 2).into(),
-                );
-                let panel_rect = Rectangle::new((panel_x, panel_y).into(), (panel_w, panel_h).into());
+                let (width, height) = crate::shell::panel::launcher_size(apps.len() as i32);
 
-                for (idx, app) in apps.iter().enumerate() {
-                    let col = idx as i32 % cols;
-                    let row = idx as i32 / cols;
-                    let cell_x = panel_x + pad_x + col * (cell_size + gap_x);
-                    let cell_y = panel_y + pad_top + row * (cell_size + gap_y);
-                    let icon_x = cell_x + (cell_size - icon_size) / 2;
-                    let icon_y = cell_y + (cell_size - icon_size) / 2;
-                    let app_rect = Rectangle::new((icon_x, icon_y).into(), (icon_size, icon_size).into());
+                let x = (taskbar_x + (taskbar_width - width) / 2).max(0);
 
-                    launcher_panel_elements.push(SolidColorRenderElement::new(
-                        Id::new(),
-                        app_rect,
-                        0usize,
-                        Color32F::from(app.color),
-                        smithay::backend::renderer::element::Kind::Unspecified,
-                    ));
-                    comp.launcher_app_rects.push((app_rect, app.exec.clone()));
+                let y = (taskbar_y - height - 18).max(0);
+
+                let items: Vec<(String, u32)> = apps.iter().map(|app| {
+
+                    let channel = |v: f32| (v * 255.0) as u32;
+
+                    (app.name.clone(), channel(app.color[0]) << 16 | channel(app.color[1]) << 8 | channel(app.color[2]))
+
+                }).collect();
+
+                let key: String = items.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>().join("|");
+
+                if self.launcher_cache.as_ref().map(|(old, _)| old != &key).unwrap_or(true) {
+
+                    let pixels = crate::shell::panel::render_launcher(&items);
+
+                    let texture = renderer.import_memory(&pixels, Fourcc::Abgr8888, (width, height).into(), false).expect("Failed to import launcher texture");
+
+                    self.launcher_cache = Some((key, texture));
+
                 }
 
-                let search_bar_h = 14;
-                launcher_panel_elements.push(SolidColorRenderElement::new(
-                    Id::new(),
-                    Rectangle::new((panel_x + pad_x, panel_y + 12).into(), (panel_w - pad_x * 2, search_bar_h).into()),
-                    0usize,
-                    Color32F::from([0.30, 0.32, 0.38, 0.95]),
-                    smithay::backend::renderer::element::Kind::Unspecified,
-                ));
+                if let Some((_, texture)) = self.launcher_cache.as_ref() {
 
-                launcher_panel_elements.push(SolidColorRenderElement::new(
-                    Id::new(),
-                    panel_rect,
-                    0usize,
-                    Color32F::from([0.18, 0.19, 0.23, 0.98]),
-                    smithay::backend::renderer::element::Kind::Unspecified,
-                ));
+                    launcher_element = Some(TextureRenderElement::from_static_texture(Id::new(), renderer.context_id(), Point::<f64, Physical>::from((x as f64, y as f64)), texture.clone(), 1, Transform::Normal, Some(1.0), None, None, None, Kind::Unspecified));
 
-                launcher_panel_elements.push(SolidColorRenderElement::new(
-                    Id::new(),
-                    border_rect,
-                    0usize,
-                    Color32F::from([0.38, 0.40, 0.48, 0.90]),
-                    smithay::backend::renderer::element::Kind::Unspecified,
-                ));
+                }
+
+                for (index, app) in apps.iter().enumerate() {
+
+                    let cell = (x + 24 + (index as i32 % 4) * 110, y + 24 + (index as i32 / 4) * 100);
+
+                    comp.launcher_app_rects.push((Rectangle::new(cell.into(), (110, 100).into()), app.exec.clone()));
+
+                }
+
             }
+
+
 
             let mut panel_element = None;
 
@@ -395,7 +377,7 @@ impl Scene {
             let mut all_elements: Vec<CustomElement> = Vec::new();
             all_elements.extend(panel_element.map(CustomElement::Texture));
             
-            all_elements.extend(launcher_panel_elements.into_iter().map(CustomElement::Chip));
+            all_elements.extend(launcher_element.map(CustomElement::Texture));
             
             
             let now = chrono::Local::now().format("%H:%M").to_string();
