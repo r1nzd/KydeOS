@@ -35,3 +35,4 @@ impl KydeShell {
         self.launcher_open = false;
     }
 }
+pub mod text;

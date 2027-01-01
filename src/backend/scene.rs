@@ -20,7 +20,7 @@ smithay::backend::renderer::element::render_elements! {
     Space=SpaceRenderElements<GlesRenderer, WaylandSurfaceRenderElement<GlesRenderer>>,
 }
 
-pub struct Scene { taskbar_height: i32, taskbar_color: [u8; 4], taskbar_width: i32, taskbar_texture: GlesTexture, titlebar_height: i32, titlebar_max_width: i32, titlebar_bg: [u8; 4], wallpaper_texture: GlesTexture, wp_w: u32, wp_h: u32, titlebar_cache: HashMap<u32, (i32, GlesTexture)> }
+pub struct Scene { taskbar_height: i32, taskbar_color: [u8; 4], taskbar_width: i32, taskbar_texture: GlesTexture, titlebar_height: i32, titlebar_max_width: i32, titlebar_bg: [u8; 4], wallpaper_texture: GlesTexture, wp_w: u32, wp_h: u32, titlebar_cache: HashMap<smithay::reexports::wayland_server::backend::ObjectId, (i32, String, GlesTexture)> }
 
 impl Scene {
     pub fn new(renderer: &mut GlesRenderer, accent_color_hex: &str, initial_size: Size<i32, Physical>) -> Self {
@@ -405,19 +405,31 @@ impl Scene {
                 let clamped_x = win_pos.x;
                 let clamped_y = win_pos.y - titlebar_height;
 
-                let win_key = window.toplevel().map(|t| t.wl_surface().id().protocol_id()).unwrap_or(0);
+                let Some(toplevel) = window.toplevel() else { continue };
+                let win_key = toplevel.wl_surface().id();
+                let title = smithay::wayland::compositor::with_states(toplevel.wl_surface(), |states| states.data_map.get::<smithay::wayland::shell::xdg::XdgToplevelSurfaceData>().and_then(|data| data.lock().ok().and_then(|attrs| attrs.title.clone()))).unwrap_or_default();
                 let need_regen = match self.titlebar_cache.get(&win_key) {
-                    Some((cached_w, _)) => *cached_w != win_w,
+                    Some((cached_w, cached_title, _)) => *cached_w != win_w || *cached_title != title,
                     None => true,
                 };
                 if need_regen {
-                    let tb_pixels = generate_titlebar_texture(win_w.max(1) as u32, titlebar_height as u32, titlebar_bg);
+                    let width = win_w.max(1);
+                    let mut tb_pixels = generate_titlebar_texture(width as u32, titlebar_height as u32, titlebar_bg);
+                    let (mut left, mut right) = (12, width - 12);
+                    for rect in titlebar_button_rects(win_w, titlebar_height).iter() {
+                        if rect.0 < width / 2 {
+                            left = left.max(rect.0 + rect.2 + 12);
+                        } else {
+                            right = right.min(rect.0 - 8);
+                        }
+                    }
+                    crate::shell::text::draw_text(&mut tb_pixels, width, titlebar_height, left, right, &title, 15.0);
                     let tb_texture = renderer
-                        .import_memory(&tb_pixels, Fourcc::Abgr8888, (win_w.max(1), titlebar_height).into(), false)
+                        .import_memory(&tb_pixels, Fourcc::Abgr8888, (width, titlebar_height).into(), false)
                         .expect("Failed to import per-window titlebar texture");
-                    self.titlebar_cache.insert(win_key, (win_w, tb_texture));
+                    self.titlebar_cache.insert(win_key.clone(), (win_w, title, tb_texture));
                 }
-                let tb_texture = self.titlebar_cache.get(&win_key).unwrap().1.clone();
+                let tb_texture = self.titlebar_cache.get(&win_key).unwrap().2.clone();
 
                 let tb_element = TextureRenderElement::from_static_texture(
                     Id::new(),
