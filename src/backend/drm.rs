@@ -262,6 +262,8 @@ pub fn run_drm(mut _comp: KydeCompositor, mut _event_loop: EventLoop<KydeComposi
     let mut damage_tracker = smithay::backend::renderer::damage::OutputDamageTracker::from_output(&output);
     let mut scene = crate::backend::scene::Scene::new(&mut gles_renderer, &accent, render_size);
 
+    let cursor_texture = smithay::backend::renderer::ImportMem::import_memory(&mut gles_renderer, &crate::shell::panel::render_cursor(), DrmFourcc::Abgr8888, (24, 24).into(), false).expect("Failed to import cursor texture");
+
     let listener = smithay::reexports::wayland_server::ListeningSocket::bind_auto("wayland", 1..32).expect("Failed to bind wayland listening socket");
     let socket_name = listener.socket_name().unwrap().to_string_lossy().to_string();
     std::env::set_var("WAYLAND_DISPLAY", &socket_name);
@@ -321,10 +323,8 @@ pub fn run_drm(mut _comp: KydeCompositor, mut _event_loop: EventLoop<KydeComposi
         };
 
         let mut elements = scene.elements(&mut gles_renderer, &mut _comp, &output, render_size);
-        let (cx, cy) = (_comp.pointer_location.x as i32, _comp.pointer_location.y as i32);
-        for (index, (offset, size, shade)) in [(2, 8, 1.0), (0, 12, 0.0)].into_iter().enumerate() {
-            elements.insert(index, crate::backend::scene::CustomElement::Chip(smithay::backend::renderer::element::solid::SolidColorRenderElement::new(smithay::backend::renderer::element::Id::new(), Rectangle::new((cx + offset, cy + offset).into(), (size, size).into()), 0usize, smithay::backend::renderer::Color32F::from([shade, shade, shade, 1.0]), smithay::backend::renderer::element::Kind::Cursor)));
-        }
+        let position = smithay::utils::Point::<f64, smithay::utils::Physical>::from((_comp.pointer_location.x.round(), _comp.pointer_location.y.round()));
+        elements.insert(0, crate::backend::scene::CustomElement::Texture(smithay::backend::renderer::element::texture::TextureRenderElement::from_static_texture(smithay::backend::renderer::element::Id::new(), gles_renderer.context_id(), position, cursor_texture.clone(), 1, Transform::Normal, Some(1.0), None, None, None, smithay::backend::renderer::element::Kind::Cursor)));
         match gles_renderer.bind(&mut dmabuf) {
             Ok(mut fb) => {
                 if damage_tracker.render_output(&mut gles_renderer, &mut fb, 0, &elements, [0.08, 0.08, 0.08, 1.0]).is_err() {

@@ -414,3 +414,16 @@ pub fn render_launcher(apps: &[(String, u32)]) -> Vec<u8> {
 
 }
 
+
+
+
+pub fn render_cursor() -> Vec<u8> {
+
+    let mut c = Canvas { buf: vec![0u8; 24 * 24 * 4], w: 24, h: 24, s: 1.0 };
+
+    c.icon(icon!("cursor"), 0.0, 0.0, 24.0);
+
+    c.buf
+
+}
+
