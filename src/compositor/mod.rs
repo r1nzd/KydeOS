@@ -37,6 +37,7 @@ impl smithay::reexports::wayland_server::backend::ClientData for KydeClientState
 
 pub struct KydeCompositor {
     pub running: bool,
+    pub redraw: bool,
     pub display_handle: DisplayHandle,
     pub compositor_state: CompositorState,
     pub xdg_shell_state: XdgShellState,
@@ -80,6 +81,7 @@ impl KydeCompositor {
 
         KydeCompositor {
             running: true,
+            redraw: true,
             display_handle,
             compositor_state,
             xdg_shell_state,
@@ -122,7 +124,7 @@ impl CompositorHandler for KydeCompositor {
     }
 
     fn commit(&mut self, surface: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface) {
-        info!("Surface committed");
+        self.redraw = true;
         smithay::backend::renderer::utils::on_commit_buffer_handler::<Self>(surface);
         self.space.elements().find(|w| w.wl_surface().map(|s| &*s == surface).unwrap_or(false)).cloned().map(|w| w.on_commit());
     }

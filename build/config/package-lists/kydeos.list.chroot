@@ -43,3 +43,6 @@ xwayland
 lf
 htop
 vim
+brightnessctl
+power-profiles-daemon
+rfkill

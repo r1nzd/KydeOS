@@ -21,7 +21,7 @@ smithay::backend::renderer::element::render_elements! {
     Space=SpaceRenderElements<GlesRenderer, WaylandSurfaceRenderElement<GlesRenderer>>,
 }
 
-pub struct Scene { taskbar_height: i32, taskbar_color: [u8; 4], taskbar_width: i32, taskbar_texture: GlesTexture, titlebar_height: i32, titlebar_max_width: i32, titlebar_bg: [u8; 4], wallpaper_texture: GlesTexture, wp_w: u32, wp_h: u32, titlebar_cache: HashMap<smithay::reexports::wayland_server::backend::ObjectId, (i32, String, GlesTexture)>, clock_cache: Option<(String, GlesTexture)>, panel_cache: Option<(String, GlesTexture)>, launcher_cache: Option<(String, GlesTexture)>, kbar_cache: Option<(String, GlesTexture)> }
+pub struct Scene { taskbar_height: i32, taskbar_color: [u8; 4], taskbar_width: i32, taskbar_texture: GlesTexture, titlebar_height: i32, titlebar_max_width: i32, titlebar_bg: [u8; 4], wallpaper_texture: GlesTexture, wp_w: u32, wp_h: u32, titlebar_cache: HashMap<smithay::reexports::wayland_server::backend::ObjectId, (i32, String, GlesTexture)>, clock_cache: Option<(String, GlesTexture)>, panel_cache: Option<(String, GlesTexture)>, launcher_cache: Option<(String, GlesTexture)>, kbar_cache: Option<(String, GlesTexture)>, wallpaper_dark: bool }
 
 impl Scene {
     pub fn new(renderer: &mut GlesRenderer, accent_color_hex: &str, initial_size: Size<i32, Physical>) -> Self {
@@ -63,10 +63,34 @@ impl Scene {
         )
         .expect("Failed to import wallpaper texture");
 
-        Self { taskbar_height, taskbar_color, titlebar_height, titlebar_max_width, titlebar_bg, wp_w, wp_h, taskbar_width, taskbar_texture, wallpaper_texture, titlebar_cache: HashMap::new(), clock_cache: None, panel_cache: None, launcher_cache: None, kbar_cache: None }
+        Self { taskbar_height, taskbar_color, titlebar_height, titlebar_max_width, titlebar_bg, wp_w, wp_h, taskbar_width, taskbar_texture, wallpaper_texture, titlebar_cache: HashMap::new(), clock_cache: None, panel_cache: None, launcher_cache: None, kbar_cache: None, wallpaper_dark: false }
     }
 
     pub fn elements(&mut self, renderer: &mut GlesRenderer, comp: &mut KydeCompositor, output: &Output, size: Size<i32, Physical>) -> Vec<CustomElement> {
+        let dark = crate::shell::system::dark();
+
+        if dark != self.wallpaper_dark {
+
+            self.wallpaper_dark = dark;
+
+            if let Ok(img) = image::open(crate::shell::system::wallpaper_variant(dark)) {
+
+                let (w, h) = img.dimensions();
+
+                if let Ok(texture) = renderer.import_memory(&img.to_rgba8().into_raw(), Fourcc::Abgr8888, (w as i32, h as i32).into(), false) {
+
+                    self.wallpaper_texture = texture;
+
+                    self.wp_w = w;
+
+                    self.wp_h = h;
+
+                }
+
+            }
+
+        }
+
         let taskbar_height = self.taskbar_height;
         let taskbar_color = self.taskbar_color;
         let titlebar_height = self.titlebar_height;
@@ -192,6 +216,7 @@ impl Scene {
                 }).collect();
 
                 let key: String = items.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>().join("|");
+                let key = format!("{} {key}", crate::shell::system::dark());
 
                 if self.launcher_cache.as_ref().map(|(old, _)| old != &key).unwrap_or(true) {
 
@@ -243,11 +268,12 @@ impl Scene {
 
                 let time = now.format("%H:%M").to_string();
 
-                let key = format!("{date} {time} {width}");
+                let state = crate::shell::system::state();
+                let key = format!("{date} {time} {width} {state:?}");
 
                 if self.panel_cache.as_ref().map(|(old, _)| old != &key).unwrap_or(true) {
 
-                    let pixels = crate::shell::panel::render(&date, &time, width, height, scale);
+                    let pixels = crate::shell::panel::render(&date, &time, &state, width, height, scale);
 
                     let texture = renderer.import_memory(&pixels, Fourcc::Abgr8888, (width, height).into(), false).expect("Failed to import panel texture");
 
@@ -261,9 +287,11 @@ impl Scene {
 
                 }
 
-                comp.control_center_action_rects.push((Rectangle::new((x + px(272), y + px(496)).into(), (px(40), px(40)).into()), "settings".into()));
+                for (id, ax, ay, aw, ah) in crate::shell::panel::HIT_AREAS {
 
-                comp.control_center_action_rects.push((Rectangle::new((x + px(318), y + px(496)).into(), (px(100), px(40)).into()), "power".into()));
+                    comp.control_center_action_rects.push((Rectangle::new((x + px(ax), y + px(ay)).into(), (px(aw), px(ah)).into()), id.into()));
+
+                }
 
             }
 
@@ -390,7 +418,7 @@ impl Scene {
 
         comp.control_center_button_rect = Rectangle::new((taskbar_x + width - 94, taskbar_y + 9).into(), (86, 28).into());
 
-        let key = format!("{width} {has_maximized} {logo_x} {} {now}", chips.len());
+        let key = format!("{} {width} {has_maximized} {logo_x} {} {now}", crate::shell::system::dark(), chips.len());
 
         if self.kbar_cache.as_ref().map(|(old, _)| old != &key).unwrap_or(true) {
 

@@ -7,7 +7,7 @@ use resvg::{tiny_skia, usvg};
 
 pub const WIDTH: i32 = 456;
 
-pub const HEIGHT: i32 = 573;
+pub const HEIGHT: i32 = 599;
 
 
 
@@ -86,6 +86,7 @@ impl Canvas {
 
 
     fn paint(&mut self, x: i32, y: i32, color: u32, alpha: f32) {
+        let color = theme(color);
 
         let r = ((color >> 16) & 255) as f32;
 
@@ -198,7 +199,7 @@ impl Canvas {
 
             let row = index as i32 / side as i32;
 
-            self.blend(left + col, top + row, [pixel[0] as f32, pixel[1] as f32, pixel[2] as f32, pixel[3] as f32]);
+            self.blend(left + col, top + row, shade(pixel));
 
         }
 
@@ -208,7 +209,96 @@ impl Canvas {
 
 
 
-pub fn render(date: &str, time: &str, width: i32, height: i32, scale: f32) -> Vec<u8> {
+
+pub const HIT_AREAS: [(&str, i32, i32, i32, i32); 11] = [
+
+    ("volume", 42, 135, 375, 52),
+
+    ("brightness", 42, 204, 375, 52),
+
+    ("internet", 42, 268, 185, 73),
+
+    ("dark", 232, 268, 185, 73),
+
+    ("bluetooth", 42, 346, 185, 73),
+
+    ("saver", 232, 346, 185, 73),
+
+    ("dnd", 42, 424, 185, 73),
+
+    ("night", 232, 424, 185, 73),
+
+    ("settings", 272, 522, 40, 40),
+
+    ("power", 318, 522, 100, 40),
+
+    ("panel", 0, 0, 456, 599),
+
+];
+
+
+
+fn theme(color: u32) -> u32 {
+
+    if !crate::shell::system::dark() {
+
+        return color;
+
+    }
+
+    match color {
+
+        0xf1edec => 0x201f1f,
+
+        0xebe7e7 => 0x2a2a2a,
+
+        0x5f5e5e => 0xc8c6c5,
+
+        0xffffff => 0x303030,
+
+        0xc7c7c7 => 0x474746,
+
+        0x1c1b1b => 0xe5e2e1,
+
+        0x444748 | 0x4b4b4b => 0xc4c7c8,
+
+        0xf7f3f2 => 0x1c1b1b,
+
+        0xe5e2e1 => 0x353434,
+
+        0x656464 => 0xc8c6c5,
+
+        0xc6c6c6 => 0x2b2b2b,
+
+        0xb8b8b8 => 0x3a3a3a,
+
+        other => other,
+
+    }
+
+}
+
+
+
+fn shade(pixel: &[u8]) -> [f32; 4] {
+
+    let [r, g, b, a] = [pixel[0] as f32, pixel[1] as f32, pixel[2] as f32, pixel[3] as f32];
+
+    if crate::shell::system::dark() {
+
+        [a - r, a - g, a - b, a]
+
+    } else {
+
+        [r, g, b, a]
+
+    }
+
+}
+
+
+
+pub fn render(date: &str, time: &str, state: &crate::shell::system::State, width: i32, height: i32, scale: f32) -> Vec<u8> {
 
     let mut c = Canvas { buf: vec![0u8; (width * height * 4) as usize], w: width, h: height, s: scale };
 
@@ -216,43 +306,90 @@ pub fn render(date: &str, time: &str, width: i32, height: i32, scale: f32) -> Ve
 
     c.rect(0.0, 0.0, WIDTH as f32, HEIGHT as f32, 23.0, 0xf1edec, 1.0);
 
-    c.text(45.0, 49.0, plain, date);
+    c.text(44.0, 56.0, plain, date);
 
-    c.text(45.0, 87.0, Style { size: 28.8, weight: 638.0, width: 135.0, round: 100.0, ..plain }, time);
+    c.text(44.0, 95.0, Style { size: 28.8, weight: 638.0, width: 135.0, round: 100.0, ..plain }, time);
 
-    c.rect_sides(42.0, 183.0, 182.0, 41.0, 16.0, 8.0, 0x5f5e5e, 1.0);
+    if let Some(level) = state.battery {
 
-    c.rect(228.0, 178.0, 4.0, 52.0, 2.0, 0x5f5e5e, 1.0);
+        let label = format!("{level}%");
 
-    c.rect_sides(237.0, 183.0, 180.0, 41.0, 8.0, 16.0, 0xe5e2e1, 1.0);
+        c.text(380.0 - text_width(18.0, &label), 56.0, plain, &label);
 
-    c.rect(408.0, 201.0, 5.0, 5.0, 2.5, 0x5f5e5e, 1.0);
+        c.icon(icon!("battery"), 390.0, 42.0, 30.0);
+
+    }
+
+    for (x, y, value, symbol) in [(42.0, 135.0, state.volume, icon!("volume")), (42.0, 204.0, state.brightness, icon!("brightness"))] {
+
+        let opacity = if value.is_some() { 1.0 } else { 0.38 };
+
+        let handle: f32 = x + 371.0 * value.unwrap_or(0) as f32 / 100.0;
+        let active = handle - 6.0 - x;
+        let rest = x + 375.0 - handle - 10.0;
+        if active >= 2.0 {
+            c.rect_sides(x, y + 5.0, active, 41.0, 16.0_f32.min(active / 2.0), 8.0_f32.min(active / 2.0), 0x5f5e5e, opacity);
+        }
+        c.rect(handle, y, 4.0, 52.0, 2.0, 0x5f5e5e, opacity);
+        if rest >= 2.0 {
+            c.rect_sides(handle + 10.0, y + 5.0, rest, 41.0, 8.0_f32.min(rest / 2.0), 16.0_f32.min(rest / 2.0), 0xe5e2e1, opacity);
+        }
+        if rest >= 16.0 {
+            c.rect(x + 366.0, y + 23.0, 5.0, 5.0, 2.5, 0x5f5e5e, opacity);
+        }
+        if active >= 40.0 {
+            c.tinted(symbol, x + 11.0, y + 14.0, 24.0, 0xffffff);
+        } else {
+            c.tinted(symbol, handle + 20.0, y + 14.0, 24.0, 0x444748);
+        }
+
+    }
+
+    let on_off = |value: Option<bool>| match value {
+
+        Some(true) => "On",
+
+        Some(false) => "Off",
+
+        None => "Unavailable",
+
+    };
+
+    let internet = match state.internet {
+
+        Some(true) => "Connected",
+
+        Some(false) => "Disconnected",
+
+        None => "Unavailable",
+
+    };
 
     let tiles = [
 
-        (42.0, 242.0, "Internet", "Connected", Some(icon!("wifi")), icon!("chevron_on"), 0),
+        (42.0, 268.0, "Internet", internet, state.internet, icon!("wifi"), true),
 
-        (232.0, 242.0, "Power saver", "Off", Some(icon!("saver")), icon!("chevron"), 1),
+        (232.0, 268.0, "Dark mode", on_off(Some(state.dark)), Some(state.dark), icon!("darkmode"), true),
 
-        (42.0, 320.0, "Bluetooth", "Off", Some(icon!("bluetooth")), icon!("chevron"), 1),
+        (42.0, 346.0, "Bluetooth", on_off(state.bluetooth), state.bluetooth, icon!("bluetooth"), true),
 
-        (232.0, 320.0, "Night light", "Unavailable", Some(icon!("night")), icon!("chevron_off"), 2),
+        (232.0, 346.0, "Power saver", on_off(state.saver), state.saver, icon!("saver"), true),
 
-        (42.0, 398.0, "DND", "Off", None, icon!("chevron"), 1),
+        (42.0, 424.0, "DND", on_off(Some(state.dnd)), Some(state.dnd), icon!("dnd"), false),
 
-        (232.0, 398.0, "Night light", "Unavailable", Some(icon!("night")), icon!("chevron_off"), 2),
+        (232.0, 424.0, "Night light", "Unavailable", None, icon!("night"), false),
 
     ];
 
-    for (x, y, title, state, symbol, chevron, kind) in tiles {
+    for (x, y, title, detail, active, symbol, chevron) in tiles {
 
-        let (fill, fill_opacity, title_color, state_color, opacity) = match kind {
+        let (fill, fill_opacity, title_color, detail_color, opacity) = match active {
 
-            0 => (0x5f5e5e, 1.0, 0xffffff, 0xc7c7c7, 1.0),
+            Some(true) => (0x5f5e5e, 1.0, 0xffffff, 0xc7c7c7, 1.0),
 
-            1 => (0xebe7e7, 1.0, 0x444748, 0x4b4b4b, 1.0),
+            Some(false) => (0xebe7e7, 1.0, 0x444748, 0x4b4b4b, 1.0),
 
-            _ => (0xf7f3f2, 0.32, 0x444748, 0x444748, 0.38),
+            None => (0xf7f3f2, 0.32, 0x444748, 0x444748, 0.38),
 
         };
 
@@ -262,33 +399,61 @@ pub fn render(date: &str, time: &str, width: i32, height: i32, scale: f32) -> Ve
 
         c.text(x + 50.0, y + 25.0, label, title);
 
-        c.text(x + 50.0, y + 48.0, Style { weight: 400.0, color: state_color, ..label }, state);
+        c.text(x + 50.0, y + 48.0, Style { weight: 400.0, color: detail_color, ..label }, detail);
 
-        if let Some(symbol) = symbol {
+        c.tinted(symbol, x + 16.0, y + 24.0, 24.0, title_color);
 
-            c.icon(symbol, x + 16.0, y + 24.0, 24.0);
+        if chevron {
+
+            c.tinted(icon!("chevron"), x + 155.0, y + 25.0, 23.0, title_color);
 
         }
 
-        c.icon(chevron, x + 155.0, y + 25.0, 23.0);
-
     }
 
-    c.rect(272.0, 496.0, 40.0, 40.0, 20.0, 0xebe7e7, 1.0);
+    c.rect(272.0, 522.0, 40.0, 40.0, 20.0, 0xebe7e7, 1.0);
 
-    c.icon(icon!("settings"), 283.0, 507.0, 18.0);
+    c.icon(icon!("settings"), 283.0, 533.0, 18.0);
 
-    c.rect(318.0, 496.0, 100.0, 40.0, 20.0, 0xebe7e7, 1.0);
+    c.rect(318.0, 522.0, 100.0, 40.0, 20.0, 0xebe7e7, 1.0);
 
-    c.text(335.0, 516.0, Style { size: 16.0, weight: 300.0, color: 0x656464, ..plain }, "Power");
+    c.text(335.0, 542.0, Style { size: 16.0, weight: 300.0, color: 0x656464, ..plain }, "Power");
 
-    c.icon(icon!("power"), 390.0, 508.0, 16.0);
+    c.icon(icon!("power"), 390.0, 534.0, 16.0);
 
     c.buf
 
 }
 
 
+
+impl Canvas {
+
+    fn tinted(&mut self, data: &[u8], x: f32, y: f32, size: f32, color: u32) {
+
+        let side = (size * self.s).ceil() as i32 + 1;
+
+        let mut layer = Canvas { buf: vec![0u8; (side * side * 4) as usize], w: side, h: side, s: self.s };
+
+        layer.icon(data, 0.0, 0.0, size);
+
+        let (left, top) = ((x * self.s).round() as i32, (y * self.s).round() as i32);
+
+        for row in 0..side {
+
+            for col in 0..side {
+
+                let alpha = layer.buf[((row * side + col) * 4 + 3) as usize] as f32 / 255.0;
+
+                self.paint(left + col, top + row, color, alpha);
+
+            }
+
+        }
+
+    }
+
+}
 
 
 pub fn render_kbar(width: i32, height: i32, flat: bool, logo_x: i32, chips: &[i32], time: &str) -> Vec<u8> {
@@ -337,7 +502,7 @@ pub fn render_kbar(width: i32, height: i32, flat: bool, logo_x: i32, chips: &[i3
 
             for (index, pixel) in pixmap.data().chunks_exact(4).enumerate() {
 
-                c.blend(width - 87 + index as i32 % 22, 15 + index as i32 / 22, [pixel[0] as f32, pixel[1] as f32, pixel[2] as f32, pixel[3] as f32]);
+                c.blend(width - 87 + index as i32 % 22, 15 + index as i32 / 22, shade(pixel));
 
             }
 

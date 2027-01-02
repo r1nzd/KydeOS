@@ -286,6 +286,7 @@ pub fn run_drm(mut _comp: KydeCompositor, mut _event_loop: EventLoop<KydeComposi
         error!("Failed to insert DRM event source: {}", err);
         return;
     }
+    let mut last_stamp = (String::new(), String::new(), 0usize);
     let mut pending = false;
 
     loop {
@@ -313,6 +314,12 @@ pub fn run_drm(mut _comp: KydeCompositor, mut _event_loop: EventLoop<KydeComposi
         if pending {
             continue;
         }
+        let stamp = (chrono::Local::now().format("%H:%M").to_string(), format!("{:?}", crate::shell::system::state()), _comp.space.elements().count());
+        if !_comp.redraw && stamp == last_stamp {
+            continue;
+        }
+        _comp.redraw = false;
+        last_stamp = stamp;
 
         let (mut dmabuf, _age) = match gbm_surface.next_buffer() {
             Ok(ret) => ret,

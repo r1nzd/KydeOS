@@ -13,6 +13,7 @@ use crate::compositor::KydeCompositor;
 use smithay::utils::Size;
 
 pub fn process_input_event<B: InputBackend>(comp: &mut KydeCompositor, event: InputEvent<B>) {
+    comp.redraw = true;
     match event {
         InputEvent::Keyboard { event } => {
             let keycode = event.key_code();
@@ -71,7 +72,11 @@ pub fn process_input_event<B: InputBackend>(comp: &mut KydeCompositor, event: In
                     return;
                 }
                 if comp.control_center_open {
-                    if let Some((_, action)) = comp.control_center_action_rects.iter().find(|(r, _)| r.contains(pos_tuple)).cloned() {
+                    if let Some((rect, action)) = comp.control_center_action_rects.iter().find(|(r, _)| r.contains(pos_tuple)).cloned() {
+                        if action != "power" && action != "settings" {
+                            if !crate::shell::system::begin_drag(&action, rect.loc.x, rect.size.w, pos.x) { crate::shell::system::act(&action, ((pos.x - rect.loc.x as f64) / rect.size.w as f64) as f32); }
+                            return;
+                        }
                         if action == "power" {
                             std::process::Command::new("systemctl").arg("poweroff").spawn().ok();
                         } else if action == "settings" {
@@ -235,6 +240,7 @@ pub fn process_input_event<B: InputBackend>(comp: &mut KydeCompositor, event: In
                     }
                 }
             } else if state == ButtonState::Released {
+                crate::shell::system::end_drag();
                 comp.moving_window = None;
                 comp.resizing_window = None;
             }
@@ -251,6 +257,7 @@ pub fn process_input_event<B: InputBackend>(comp: &mut KydeCompositor, event: In
 }
 
 fn pointer_moved(comp: &mut KydeCompositor, pos: Point<f64, Logical>, time: u32) {
+    crate::shell::system::drag_to(pos.x);
             comp.pointer_location = pos;
 
             if let Some((window, start_pointer, start_window_pos)) = comp.moving_window.clone() {
