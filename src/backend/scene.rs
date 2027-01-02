@@ -17,6 +17,7 @@ smithay::backend::renderer::element::render_elements! {
     pub CustomElement<=GlesRenderer>;
     Texture=TextureRenderElement<smithay::backend::renderer::gles::GlesTexture>,
     Chip=SolidColorRenderElement,
+    Surface=WaylandSurfaceRenderElement<GlesRenderer>,
     Space=SpaceRenderElements<GlesRenderer, WaylandSurfaceRenderElement<GlesRenderer>>,
 }
 
@@ -373,7 +374,6 @@ impl Scene {
                 Kind::Unspecified,
             );
 
-            let space_elements = space_render_elements(renderer, [&comp.space], &output, 1.0).unwrap_or_default();
             let mut all_elements: Vec<CustomElement> = Vec::new();
             all_elements.extend(panel_element.map(CustomElement::Texture));
             
@@ -409,8 +409,18 @@ impl Scene {
             all_elements.push(CustomElement::Texture(TextureRenderElement::from_static_texture(Id::new(), renderer.context_id(), position, texture.clone(), 1, Transform::Normal, Some(1.0), None, None, None, Kind::Unspecified)));
 
         }
-            all_elements.extend(titlebar_elements.into_iter().map(CustomElement::Texture));
-            all_elements.extend(space_elements.into_iter().map(CustomElement::Space));
+            for (window, titlebar) in windows_snapshot.iter().zip(titlebar_elements).rev() {
+
+            all_elements.push(CustomElement::Texture(titlebar));
+
+            let location = comp.space.element_location(window).unwrap_or_default() - window.geometry().loc;
+
+            let surfaces = smithay::backend::renderer::element::AsRenderElements::<GlesRenderer>::render_elements::<WaylandSurfaceRenderElement<GlesRenderer>>(window, renderer, location.to_physical(1), smithay::utils::Scale::from(1.0), 1.0);
+
+            all_elements.extend(surfaces.into_iter().map(CustomElement::Surface));
+
+        }
+            
             all_elements.push(CustomElement::Texture(wallpaper_element));
 
         all_elements

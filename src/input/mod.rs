@@ -106,10 +106,11 @@ pub fn process_input_event<B: InputBackend>(comp: &mut KydeCompositor, event: In
                     }
                     comp.launcher_open = false;
                 }
+                let top = comp.space.elements().rev().find(|w| { let l = comp.space.element_location(w).unwrap_or_default(); let g = w.geometry().size; pos.x >= l.x as f64 && pos.x < (l.x + g.w) as f64 && pos.y >= (l.y - 32) as f64 && pos.y < (l.y + g.h) as f64 }).cloned();
                 let titlebar_hit = comp
                     .titlebar_buttons
                     .iter()
-                    .find(|(rect, _window, _kind)| rect.contains(pos.to_i32_round()))
+                    .find(|(rect, window, _kind)| rect.contains(pos.to_i32_round()) && Some(window) == top.as_ref())
                     .map(|(_rect, window, kind)| (window.clone(), *kind));
 
                 if let Some((window, kind)) = titlebar_hit {
@@ -199,10 +200,7 @@ pub fn process_input_event<B: InputBackend>(comp: &mut KydeCompositor, event: In
                     return;
                 }
 
-                let under = comp
-                    .space
-                    .element_under(pos)
-                    .map(|(window, _loc)| window.clone());
+                let under = top.clone();
 
                 if let Some(window) = under {
                     comp.space.raise_element(&window, true);
