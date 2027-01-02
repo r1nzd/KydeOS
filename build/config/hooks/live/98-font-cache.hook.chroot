@@ -1,0 +1,6 @@
+#!/bin/sh
+set -e
+mkdir -p /usr/lib/kydeos
+find /usr/share/fonts /usr/local/share/fonts -type d -exec touch -d @1767225600 {} +
+fc-cache -f -s
+tar -cf /usr/lib/kydeos/fontcache.tar -C /var/cache/fontconfig .
